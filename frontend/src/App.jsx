@@ -1,89 +1,213 @@
 
+import ProfileSettings from "./components/ProfileSettings";
+import ReportHistory from "./components/ReportHistory";
+import DicomViewer from "./components/DicomViewer";
+import MedicalUpload from "./components/MedicalUpload";
+import ChatAssistant from "./components/ChatAssistant";
+import AuthPage from "./components/AuthPage";
+
+import { getCurrentUser } from "./services/authService";
+
 import { useEffect, useState } from "react";
 
 function App() {
   const [backendStatus, setBackendStatus] = useState("Checking...");
 
+  const [token, setToken] = useState(null);
+  const [currentUser, setCurrentUser] = useState(null);
+  const [authLoading, setAuthLoading] = useState(false);
+
+  const [reportContext, setReportContext] = useState(null);
+
+  // Load saved theme preference
+  const [darkMode, setDarkMode] = useState(
+    () => localStorage.getItem("medilens-theme") === "dark"
+  );
+
+  // Apply theme whenever it changes
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", darkMode);
+
+    document.documentElement.style.colorScheme =
+      darkMode ? "dark" : "light";
+
+    localStorage.setItem(
+      "medilens-theme",
+      darkMode ? "dark" : "light"
+    );
+  }, [darkMode]);
+
+  // Toggle theme
+  const toggleTheme = () => {
+    setDarkMode((previous) => !previous);
+  };
+
+  // Check backend connection
   useEffect(() => {
     fetch("http://127.0.0.1:8000/api/health")
-      .then((response) => response.json())
+      .then((response) => {
+        if (!response.ok) {
+          throw new Error("Backend unavailable");
+        }
+        return response.json();
+      })
       .then((data) => {
         setBackendStatus(data.status);
       })
-      .catch(() => {
+      .catch((error) => {
+        console.error("Backend connection error:", error);
         setBackendStatus("Disconnected");
       });
   }, []);
 
+  // Handle login
+  const handleLogin = async (accessToken) => {
+    setAuthLoading(true);
+
+    try {
+      const user = await getCurrentUser(accessToken);
+
+      setToken(accessToken);
+      setCurrentUser(user);
+    } catch (error) {
+      console.error("Authentication verification failed:", error);
+      alert("Login verification failed. Please try again.");
+      setToken(null);
+      setCurrentUser(null);
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  // Handle logout
+  const handleLogout = () => {
+    setToken(null);
+    setCurrentUser(null);
+    setReportContext(null);
+  };
+
+  // Receive processed report
+  const handleReportProcessed = (reportData) => {
+    if (!reportData) {
+      console.error("No report data received.");
+      return;
+    }
+
+    setReportContext(reportData);
+  };
+
+  // Update user profile
+  const handleProfileUpdated = (updatedUser) => {
+    setCurrentUser(updatedUser);
+  };
+
+  // Monitor report context
+  useEffect(() => {
+    console.log("CURRENT REPORT CONTEXT:", reportContext);
+  }, [reportContext]);
+
+  // Authentication page
+  if (!token || !currentUser) {
+    return (
+      <AuthPage
+        onLogin={handleLogin}
+        loading={authLoading}
+      />
+    );
+  }
+
   return (
-    <div className="min-h-screen bg-slate-50 flex">
+    <div className="min-h-screen flex bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 transition-colors duration-300">
 
       {/* Sidebar */}
-      <aside className="w-64 bg-white border-r border-slate-200 p-6 hidden md:block">
+      <aside className="w-64 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-700 p-6 hidden md:block">
 
-        <h1 className="text-2xl font-bold text-blue-700">
+        <h1 className="text-2xl font-bold text-blue-700 dark:text-blue-400">
           MediLens AI
         </h1>
 
-        <p className="text-xs text-slate-500 mt-1">
+        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
           Your Health Information Assistant
         </p>
 
         <nav className="mt-10 space-y-3">
 
-          <div className="bg-blue-50 text-blue-700 p-3 rounded-lg font-medium">
-            Dashboard
-          </div>
-
-          <div className="p-3 text-slate-600">
-            My Reports
-          </div>
-
-          <div className="p-3 text-slate-600">
-            Health Insights
-          </div>
-
-          <div className="p-3 text-slate-600">
-            AI Assistant
-          </div>
-
-          <div className="p-3 text-slate-600">
-            Settings
-          </div>
+          {[
+            ["#dashboard", "Dashboard"],
+            ["#reports", "My Reports"],
+            ["#dicom", "Health Insights"],
+            ["#assistant", "AI Assistant"],
+            ["#settings", "Settings"],
+          ].map(([href, label]) => (
+            <a
+              key={href}
+              href={href}
+              className="block p-3 text-slate-600 dark:text-slate-300 hover:bg-blue-50 dark:hover:bg-slate-800 hover:text-blue-700 dark:hover:text-blue-400 rounded-lg transition"
+            >
+              {label}
+            </a>
+          ))}
 
         </nav>
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 p-6 md:p-10">
+      <main
+        id="dashboard"
+        className="flex-1 min-w-0 p-6 md:p-10"
+      >
 
-        <header className="flex justify-between items-center mb-10">
+        {/* Header */}
+        <header className="flex flex-wrap justify-between items-center gap-4 mb-10">
 
           <div>
-            <h2 className="text-3xl font-bold text-slate-800">
+            <h2 className="text-3xl font-bold text-slate-800 dark:text-white">
               Dashboard
             </h2>
 
-            <p className="text-slate-500 mt-2">
-              Understand your medical reports better.
+            <p className="text-slate-500 dark:text-slate-400 mt-2">
+              Welcome, {currentUser.username}!
             </p>
           </div>
 
-          <div className="bg-white px-4 py-2 rounded-lg border text-sm">
-            Backend:
-            <span className={`ml-2 font-semibold ${
-              backendStatus === "healthy"
-                ? "text-green-600"
-                : "text-red-600"
-            }`}>
-              {backendStatus}
-            </span>
-          </div>
+          <div className="flex flex-wrap items-center gap-3">
 
+            {/* Theme Toggle */}
+            <button
+              onClick={toggleTheme}
+              className="px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition"
+            >
+              {darkMode ? "☀️ Light Mode" : "🌙 Dark Mode"}
+            </button>
+
+            {/* Backend Status */}
+            <div className="bg-white dark:bg-slate-800 px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-sm">
+              Backend:
+
+              <span
+                className={`ml-2 font-semibold ${
+                  backendStatus === "healthy"
+                    ? "text-green-600"
+                    : "text-red-600"
+                }`}
+              >
+                {backendStatus}
+              </span>
+            </div>
+
+            {/* Logout */}
+            <button
+              onClick={handleLogout}
+              className="bg-red-50 dark:bg-red-950 text-red-600 dark:text-red-400 px-4 py-2 rounded-lg font-medium hover:bg-red-100 dark:hover:bg-red-900"
+            >
+              Logout
+            </button>
+
+          </div>
         </header>
 
         {/* Welcome Section */}
-        <section className="bg-blue-700 text-white rounded-2xl p-8 mb-8">
+        <section className="bg-blue-700 rounded-2xl p-8 mb-8 text-white">
 
           <h3 className="text-2xl font-bold">
             Welcome to MediLens AI
@@ -94,9 +218,29 @@ function App() {
             and explore reliable health information.
           </p>
 
-          <button className="mt-6 bg-white text-blue-700 px-6 py-3 rounded-lg font-semibold">
-            Explore Dashboard
-          </button>
+          <a
+            href="#assistant"
+            className="inline-block mt-6 bg-white text-blue-700 px-6 py-3 rounded-lg font-semibold"
+          >
+            Explore AI Assistant
+          </a>
+
+        </section>
+
+        {/* Account Information */}
+        <section className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 p-5 mb-8">
+
+          <h3 className="font-semibold text-slate-800 dark:text-white">
+            Account Information
+          </h3>
+
+          <p className="text-sm text-slate-500 dark:text-slate-400 mt-2">
+            Username: {currentUser.username}
+          </p>
+
+          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+            Email: {currentUser.email}
+          </p>
 
         </section>
 
@@ -109,13 +253,16 @@ function App() {
             ["Pending Reviews", "0"],
           ].map(([title, value]) => (
 
-            <div key={title} className="bg-white p-6 rounded-xl border border-slate-200">
+            <div
+              key={title}
+              className="bg-white dark:bg-slate-900 p-6 rounded-xl border border-slate-200 dark:border-slate-700"
+            >
 
-              <p className="text-slate-500 text-sm">
+              <p className="text-slate-500 dark:text-slate-400 text-sm">
                 {title}
               </p>
 
-              <h3 className="text-3xl font-bold mt-3 text-slate-800">
+              <h3 className="text-3xl font-bold mt-3 text-slate-800 dark:text-white">
                 {value}
               </h3>
 
@@ -125,45 +272,51 @@ function App() {
 
         </section>
 
-        {/* Upload Section */}
-        <section className="bg-white p-8 rounded-xl border border-slate-200">
+        {/* Medical Upload and Report History */}
+        <section id="reports" className="mb-10 scroll-mt-8">
 
-          <h3 className="text-xl font-bold text-slate-800">
-            Upload Medical Report
-          </h3>
+          <MedicalUpload
+            onReportProcessed={handleReportProcessed}
+            token={token}
+          />
 
-          <p className="text-slate-500 mt-2">
-            Upload your laboratory report to get started.
-          </p>
-
-          <div className="mt-6 border-2 border-dashed border-blue-300 rounded-xl p-10 text-center">
-
-            <div className="text-4xl mb-4">
-              📄
-            </div>
-
-            <p className="font-semibold text-slate-700">
-              Drag and drop your medical report
-            </p>
-
-            <p className="text-sm text-slate-400 mt-2">
-              PDF, JPG or PNG
-            </p>
-
-            <button className="mt-5 bg-blue-700 text-white px-6 py-3 rounded-lg">
-              Select Report
-            </button>
-
-          </div>
+          <ReportHistory token={token} />
 
         </section>
 
+        {/* DICOM Viewer */}
+        <section id="dicom" className="mb-10 scroll-mt-8">
+          <DicomViewer />
+        </section>
+
+        {/* AI Assistant */}
+        <section id="assistant" className="mb-10 scroll-mt-8">
+
+          <ChatAssistant
+            reportContext={reportContext}
+          />
+
+        </section>
+
+        {/* Profile Settings */}
+        <section id="settings" className="mb-10 scroll-mt-8">
+
+          <ProfileSettings
+            currentUser={currentUser}
+            token={token}
+            onProfileUpdated={handleProfileUpdated}
+          />
+
+        </section>
+
+        {/* Footer */}
         <footer className="text-center text-slate-400 text-sm mt-10">
+
           MediLens AI | Health information support, not medical diagnosis.
+
         </footer>
 
       </main>
-
     </div>
   );
 }

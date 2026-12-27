@@ -1,8 +1,16 @@
 # Python
 venv/
+venv_new/
+.venv/
+
+
 __pycache__/
 *.pyc
+*.py[cod]
+
+# Environment variables and secrets
 .env
+.env.*
 
 # React
 node_modules/
@@ -10,3 +18,7 @@ dist/
 
 # OS
 .DS_Store
+
+# Generated files
+.pytest_cache/
+.mypy_cache/

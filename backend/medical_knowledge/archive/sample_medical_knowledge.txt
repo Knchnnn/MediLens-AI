@@ -1,0 +1,8 @@
+
+Blood Glucose
+
+Blood glucose is the amount of glucose present in the blood.
+Glucose is an important source of energy for the body.
+Blood glucose measurements can be used to assess glucose levels.
+Reference ranges depend on the type of test, timing, and laboratory.
+A healthcare professional should interpret results using the original report and clinical context.

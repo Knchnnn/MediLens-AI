@@ -1,11 +1,29 @@
+
 @import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
 
 * {
   box-sizing: border-box;
+}
+
+html {
+  color-scheme: light;
+}
+
+html.dark {
+  color-scheme: dark;
 }
 
 body {
   margin: 0;
   font-family: Arial, sans-serif;
   background: #f8fafc;
+  color: #1e293b;
+  transition: background-color 0.3s ease, color 0.3s ease;
+}
+
+html.dark body {
+  background: #0f172a;
+  color: #e2e8f0;
 }
