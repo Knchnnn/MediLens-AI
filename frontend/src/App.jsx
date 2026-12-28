@@ -1,11 +1,10 @@
 
 import ProfileSettings from "./components/ProfileSettings";
-import ReportHistory from "./components/ReportHistory";
-import DicomViewer from "./components/DicomViewer";
-import MedicalUpload from "./components/MedicalUpload";
+import Reports from "./components/Reports";
 import ChatAssistant from "./components/ChatAssistant";
 import AuthPage from "./components/AuthPage";
 
+import { api } from "./services/ragService";
 import { getCurrentUser } from "./services/authService";
 
 import { useEffect, useState } from "react";
@@ -13,11 +12,18 @@ import { useEffect, useState } from "react";
 function App() {
   const [backendStatus, setBackendStatus] = useState("Checking...");
 
-  const [token, setToken] = useState(null);
-  const [currentUser, setCurrentUser] = useState(null);
+  const [session] = useState(() => JSON.parse(sessionStorage.getItem("medilens-session") || "null"));
+  const [token, setToken] = useState(session?.token ?? null);
+  const [currentUser, setCurrentUser] = useState(session?.user ?? null);
+  const [stats, setStats] = useState([0, 0, 0]);
+  const [knowledge, setKnowledge] = useState("");
   const [authLoading, setAuthLoading] = useState(false);
 
-  const [reportContext, setReportContext] = useState(null);
+  const [selected, setSelected] = useState(null);
+
+  useEffect(() => {
+    if (token && currentUser) sessionStorage.setItem("medilens-session", JSON.stringify({ token, user: currentUser }));
+  }, [token, currentUser]);
 
   // Load saved theme preference
   const [darkMode, setDarkMode] = useState(
@@ -53,6 +59,7 @@ function App() {
       })
       .then((data) => {
         setBackendStatus(data.status);
+        setKnowledge(data.knowledge_updated ? `${data.sources} MedlinePlus pages, updated ${data.knowledge_updated}` : "Medical knowledge not downloaded yet");
       })
       .catch((error) => {
         console.error("Backend connection error:", error);
@@ -79,32 +86,25 @@ function App() {
     }
   };
 
-  // Handle logout
   const handleLogout = () => {
+    sessionStorage.removeItem("medilens-session");
+    localStorage.removeItem("medilens_chat_history");
     setToken(null);
     setCurrentUser(null);
-    setReportContext(null);
+    setSelected(null);
   };
 
-  // Receive processed report
-  const handleReportProcessed = (reportData) => {
-    if (!reportData) {
-      console.error("No report data received.");
-      return;
+  const handleProfileUpdated = (updatedUser) => setCurrentUser(updatedUser);
+
+  const deleteAccount = async () => {
+    if (!window.confirm("Permanently delete your account and all reports?")) return;
+    try {
+      await api("/users/me", token, { method: "DELETE" });
+      handleLogout();
+    } catch (error) {
+      alert(error.message);
     }
-
-    setReportContext(reportData);
   };
-
-  // Update user profile
-  const handleProfileUpdated = (updatedUser) => {
-    setCurrentUser(updatedUser);
-  };
-
-  // Monitor report context
-  useEffect(() => {
-    console.log("CURRENT REPORT CONTEXT:", reportContext);
-  }, [reportContext]);
 
   // Authentication page
   if (!token || !currentUser) {
@@ -135,7 +135,7 @@ function App() {
           {[
             ["#dashboard", "Dashboard"],
             ["#reports", "My Reports"],
-            ["#dicom", "Health Insights"],
+            ["#compare", "Health Insights"],
             ["#assistant", "AI Assistant"],
             ["#settings", "Settings"],
           ].map(([href, label]) => (
@@ -248,9 +248,9 @@ function App() {
         <section className="grid grid-cols-1 md:grid-cols-3 gap-5 mb-8">
 
           {[
-            ["Total Reports", "0"],
-            ["Reports Analysed", "0"],
-            ["Pending Reviews", "0"],
+            ["Total Reports", stats[0]],
+            ["Reports Analysed", stats[1]],
+            ["Pending Reviews", stats[2]],
           ].map(([title, value]) => (
 
             <div
@@ -272,29 +272,15 @@ function App() {
 
         </section>
 
-        {/* Medical Upload and Report History */}
+        <p className="mb-4 text-sm">{knowledge}</p>
         <section id="reports" className="mb-10 scroll-mt-8">
-
-          <MedicalUpload
-            onReportProcessed={handleReportProcessed}
-            token={token}
-          />
-
-          <ReportHistory token={token} />
-
-        </section>
-
-        {/* DICOM Viewer */}
-        <section id="dicom" className="mb-10 scroll-mt-8">
-          <DicomViewer />
+          <Reports token={token} selected={selected} onSelect={setSelected} onStats={setStats} />
         </section>
 
         {/* AI Assistant */}
         <section id="assistant" className="mb-10 scroll-mt-8">
 
-          <ChatAssistant
-            reportContext={reportContext}
-          />
+          <ChatAssistant token={token} reportId={selected} />
 
         </section>
 
@@ -308,6 +294,8 @@ function App() {
           />
 
         </section>
+
+        <button onClick={deleteAccount} className="text-red-600 underline">Delete my account and data</button>
 
         {/* Footer */}
         <footer className="text-center text-slate-400 text-sm mt-10">

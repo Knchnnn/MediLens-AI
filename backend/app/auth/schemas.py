@@ -6,6 +6,7 @@ class UserCreate(BaseModel):
     username: str = Field(min_length=3, max_length=50)
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
+    consent: bool
 
 
 class UserUpdate(BaseModel):
@@ -14,7 +15,7 @@ class UserUpdate(BaseModel):
 
 
 class UserResponse(BaseModel):
-    id: int
+    id: str
     username: str
     email: EmailStr
 

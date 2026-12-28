@@ -22,3 +22,6 @@ dist/
 # Generated files
 .pytest_cache/
 .mypy_cache/
+
+*.db
+medical_knowledge_db/

@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { updateUserProfile } from "../services/authService";
 
 function ProfileSettings({ currentUser, token, onProfileUpdated }) {
@@ -9,10 +9,6 @@ function ProfileSettings({ currentUser, token, onProfileUpdated }) {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    setUsername(currentUser?.username || "");
-    setEmail(currentUser?.email || "");
-  }, [currentUser]);
 
   async function handleSubmit(e) {
     e.preventDefault();

@@ -1,51 +1,29 @@
-
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.orm import Session
-
+from pymongo.errors import DuplicateKeyError
+from app.auth.database import db
 from app.auth.dependencies import get_current_user
-from app.auth.database import get_db
-from app.auth.models import User
 from app.auth.schemas import UserResponse, UserUpdate
 
+router = APIRouter(prefix="/api/users", tags=["Users"])
 
-router = APIRouter(
-    prefix="/api/users",
-    tags=["Users"]
-)
-
+def view(user):
+    return {"id": user["_id"], "username": user["username"], "email": user["email"]}
 
 @router.get("/me", response_model=UserResponse)
-def get_my_profile(
-    current_user: User = Depends(get_current_user)
-):
-    return current_user
-
+def me(user=Depends(get_current_user)):
+    return view(user)
 
 @router.put("/me", response_model=UserResponse)
-def update_my_profile(
-    profile_data: UserUpdate,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
-):
-    existing_user = (
-        db.query(User)
-        .filter(
-            User.email == profile_data.email,
-            User.id != current_user.id
-        )
-        .first()
-    )
+def update(body: UserUpdate, user=Depends(get_current_user)):
+    try:
+        db.users.update_one({"_id": user["_id"]}, {"$set": body.model_dump()})
+    except DuplicateKeyError:
+        raise HTTPException(400, "Username or email is already in use.")
+    return view({**user, **body.model_dump()})
 
-    if existing_user:
-        raise HTTPException(
-            status_code=400,
-            detail="This email is already registered."
-        )
-
-    current_user.username = profile_data.username
-    current_user.email = profile_data.email
-
-    db.commit()
-    db.refresh(current_user)
-
-    return current_user
+@router.delete("/me")
+def erase(user=Depends(get_current_user)):
+    for name in ("reports", "test_results", "explanations", "conversations", "report_comparisons"):
+        db[name].delete_many({"user_id": user["_id"]})
+    db.users.delete_one({"_id": user["_id"]})
+    return {"success": True}

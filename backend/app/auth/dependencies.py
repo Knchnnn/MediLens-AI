@@ -1,10 +1,6 @@
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
-from sqlalchemy.orm import Session
-import jwt
-
-from app.auth.database import get_db
-from app.auth.models import User
+from app.auth.database import db
 from app.auth.security import decode_access_token
 
 
@@ -14,8 +10,7 @@ oauth2_scheme = OAuth2PasswordBearer(
 
 
 def get_current_user(
-    token: str = Depends(oauth2_scheme),
-    db: Session = Depends(get_db)
+    token: str = Depends(oauth2_scheme)
 ):
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
@@ -30,14 +25,12 @@ def get_current_user(
         if user_id is None:
             raise credentials_exception
 
-        user_id = int(user_id)
+        
 
     except (jwt.InvalidTokenError, TypeError, ValueError):
         raise credentials_exception
 
-    user = db.query(User).filter(
-        User.id == user_id
-    ).first()
+    user = db.users.find_one({"_id": user_id})
 
     if user is None:
         raise credentials_exception

@@ -2,7 +2,7 @@
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { useEffect, useState } from "react";
-import { askMedicalQuestion } from "../services/ragService";
+import { api, json } from "../services/ragService";
 
 function isTrustedMedicalUrl(value) {
   try {
@@ -31,118 +31,6 @@ function formatMessageTime(timestamp) {
   return date.toLocaleString();
 }
 
-function prepareReportContext(reportContext) {
-  if (!reportContext) return null;
-
-  const parameters =
-    reportContext.analysis?.parameters || [];
-
-  const ecgMeasurements =
-    reportContext.ecg_validation?.measurements || [];
-
-  return {
-    file_type: reportContext.file_type || null,
-
-    report_type:
-      reportContext.report_classification?.report_type || null,
-
-    report_summary: reportContext.report_summary
-      ? {
-          summary: reportContext.report_summary.summary,
-          total_parameters:
-            reportContext.report_summary.total_parameters,
-          flagged_parameters:
-            reportContext.report_summary.flagged_parameters || [],
-        }
-      : null,
-
-    laboratory_parameters: parameters
-      .slice(0, 50)
-      .map((item) => ({
-        test_name: item.test_name,
-        value: item.value,
-        unit: item.unit,
-        reference_range: item.reference_range || null,
-        status: item.status,
-      })),
-
-    ecg_measurements: ecgMeasurements
-      .slice(0, 30)
-      .map((item) => ({
-        label: item.label,
-        raw_value: item.raw_value,
-        status: item.status,
-        reason: item.reason,
-      })),
-  };
-}
-
-// Generate questions according to report type.
-function getSuggestedQuestions(reportType) {
-  const type = (reportType || "").toUpperCase();
-
-  if (type.includes("RFT") || type.includes("RENAL")) {
-    return [
-      "Explain my creatinine result.",
-      "What do BUN and eGFR indicate?",
-      "Which results are outside the report reference ranges?",
-      "What is the purpose of a kidney function test?",
-    ];
-  }
-
-  if (type.includes("CBC") || type.includes("BLOOD_COUNT")) {
-    return [
-      "Explain my hemoglobin result.",
-      "What do RBC and WBC indicate?",
-      "What does my platelet count mean?",
-      "Which CBC results are outside the report reference ranges?",
-    ];
-  }
-
-  if (type.includes("LFT") || type.includes("LIVER")) {
-    return [
-      "What do ALT and AST indicate?",
-      "Explain my bilirubin result.",
-      "What is the purpose of an LFT?",
-      "Which liver test results are outside the report reference ranges?",
-    ];
-  }
-
-  if (type.includes("ECG")) {
-    return [
-      "Explain the measurements in my ECG report.",
-      "What does heart rate mean in an ECG?",
-      "What is sinus rhythm?",
-      "Explain the terms mentioned in my ECG report.",
-    ];
-  }
-
-  if (type.includes("THYROID")) {
-    return [
-      "Explain my TSH result.",
-      "What do T3 and T4 indicate?",
-      "What is the purpose of a thyroid function test?",
-      "Which thyroid results are outside the report reference ranges?",
-    ];
-  }
-
-  if (type.includes("LIPID")) {
-    return [
-      "Explain my cholesterol results.",
-      "What are HDL and LDL?",
-      "What do triglycerides indicate?",
-      "Which lipid results are outside the report reference ranges?",
-    ];
-  }
-
-  return [
-    "Explain the results in my uploaded report.",
-    "Which values are outside the printed reference ranges?",
-    "Explain the medical terms in my report.",
-    "What questions should I ask my healthcare professional?",
-  ];
-}
-
 const generalQuestions = [
   "What is a blood glucose test?",
   "Explain creatinine, BUN and eGFR.",
@@ -150,7 +38,8 @@ const generalQuestions = [
   "What is a normal platelet count?",
 ];
 
-function ChatAssistant({ reportContext }) {
+function ChatAssistant({ token, reportId }) {
+  const [language, setLanguage] = useState("English");
   const [question, setQuestion] = useState("");
 
   const [messages, setMessages] = useState(() => {
@@ -175,15 +64,12 @@ function ChatAssistant({ reportContext }) {
         JSON.stringify(messages)
       );
     } catch {
-      setError("Unable to save chat history in this browser.");
+      console.warn("Unable to save chat history.");
     }
   }, [messages]);
 
-  const reportType =
-    reportContext?.report_classification?.report_type || "";
-
-  const suggestedQuestions = reportContext
-    ? getSuggestedQuestions(reportType)
+  const suggestedQuestions = reportId
+    ? ["Explain my results in simple language.", "Which values are outside the printed ranges?", "What should I ask my doctor?"]
     : generalQuestions;
 
   async function handleSubmit(event) {
@@ -209,9 +95,6 @@ function ChatAssistant({ reportContext }) {
         content: message.content,
       }));
 
-    const currentReportContext =
-      prepareReportContext(reportContext);
-
     setMessages((previousMessages) => [
       ...previousMessages,
       {
@@ -223,11 +106,12 @@ function ChatAssistant({ reportContext }) {
     ]);
 
     try {
-      const data = await askMedicalQuestion(
-        currentQuestion,
-        conversationHistory,
-        currentReportContext
-      );
+      const data = await api("/ask", token, json("POST", {
+        question: currentQuestion,
+        conversation_history: conversationHistory,
+        report_id: reportId,
+        language,
+      }));
 
       setMessages((previousMessages) => [
         ...previousMessages,
@@ -265,9 +149,6 @@ function ChatAssistant({ reportContext }) {
       isTrustedMedicalUrl(source.url)
     );
 
-  const cardStyle =
-    "rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-800";
-
   const headingStyle =
     "font-semibold text-slate-800 dark:text-white";
 
@@ -300,36 +181,13 @@ function ChatAssistant({ reportContext }) {
         </button>
       </div>
 
-      {/* Report Status */}
-      <div className="mb-5 rounded-lg border border-blue-200 bg-blue-50 p-4 dark:border-blue-900 dark:bg-blue-950">
-        {reportContext ? (
-          <>
-            <p className="font-semibold text-blue-900 dark:text-blue-200">
-              Medical report connected
-            </p>
-
-            <p className="mt-1 text-sm text-blue-800 dark:text-blue-300">
-              {reportType || "Processed medical report"}
-              {" · "}
-              {reportContext.analysis?.parameters?.length || 0}
-              {" extracted laboratory parameters"}
-            </p>
-
-            <p className="mt-2 text-xs text-blue-700 dark:text-blue-400">
-              Verify extracted values against your original report.
-            </p>
-          </>
-        ) : (
-          <>
-            <p className="font-semibold text-slate-800 dark:text-white">
-              No medical report connected
-            </p>
-
-            <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
-              You can still ask general medical information questions.
-            </p>
-          </>
-        )}
+      <div className="mb-5 flex flex-wrap justify-between gap-3">
+        <p>{reportId ? "Using your selected report (confirm its values first)." : "No report selected."}</p>
+        <select aria-label="Answer language" value={language} onChange={(e) => setLanguage(e.target.value)} className="border rounded p-1 bg-white text-black">
+          <option>English</option>
+          <option>Hindi</option>
+          <option>Punjabi</option>
+        </select>
       </div>
 
       {/* Conversation */}
@@ -458,66 +316,6 @@ function ChatAssistant({ reportContext }) {
                     </div>
                   )}
 
-                  {/* Medical Knowledge Graph */}
-                  {message.graph_retrieval && (
-                    <div className="mt-4 rounded-lg border border-purple-200 bg-purple-50 p-4 dark:border-purple-900 dark:bg-purple-950">
-
-                      <h4 className="font-semibold text-purple-900 dark:text-purple-200">
-                        Medical Knowledge Graph
-                      </h4>
-
-                      <div className="mt-3 grid grid-cols-2 gap-3">
-                        <div>
-                          <p className="text-sm text-purple-700 dark:text-purple-300">
-                            Retrieved concepts
-                          </p>
-
-                          <p className="text-xl font-bold text-purple-900 dark:text-purple-100">
-                            {message.graph_retrieval.retrieved_concepts ?? 0}
-                          </p>
-                        </div>
-
-                        <div>
-                          <p className="text-sm text-purple-700 dark:text-purple-300">
-                            Retrieval status
-                          </p>
-
-                          <p className="font-semibold text-purple-900 dark:text-purple-100">
-                            {message.graph_retrieval.status || "Unknown"}
-                          </p>
-                        </div>
-                      </div>
-
-                      {/* Actual Retrieved Concepts */}
-                      {message.graph_retrieval.concepts?.length > 0 && (
-                        <div className="mt-4">
-                          <h5 className="mb-2 text-sm font-semibold text-purple-900 dark:text-purple-200">
-                            Related Medical Concepts
-                          </h5>
-
-                          <div className="flex flex-wrap gap-2">
-                            {message.graph_retrieval.concepts.map(
-                              (concept, index) => (
-                                <span
-                                  key={concept.id || index}
-                                  className="rounded-full border border-purple-200 bg-white px-3 py-1 text-sm text-purple-800 dark:border-purple-800 dark:bg-slate-800 dark:text-purple-200"
-                                >
-                                  {concept.name || concept.id}
-                                </span>
-                              )
-                            )}
-                          </div>
-                        </div>
-                      )}
-
-                      <p className="mt-3 text-xs text-purple-700 dark:text-purple-300">
-                        These relationships provide supplementary
-                        educational context. They are not clinical
-                        evidence or a medical diagnosis.
-                      </p>
-                    </div>
-                  )}
-
                   {/* Trusted Medical References */}
                   {trustedReferences(message.source_references).length > 0 && (
                     <div className="mt-5 border-t border-slate-200 pt-4 dark:border-slate-700">
@@ -583,7 +381,7 @@ function ChatAssistant({ reportContext }) {
       {messages.length === 0 && (
         <div className="mb-5">
           <h3 className="mb-3 text-sm font-semibold text-slate-700 dark:text-slate-200">
-            {reportContext
+            {reportId
               ? "Questions about your report"
               : "Suggested Questions"}
           </h3>
@@ -610,7 +408,7 @@ function ChatAssistant({ reportContext }) {
           value={question}
           onChange={(event) => setQuestion(event.target.value)}
           placeholder={
-            reportContext
+            reportId
               ? "Ask a question about your uploaded report..."
               : "Ask your medical question..."
           }

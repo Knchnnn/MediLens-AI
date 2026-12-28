@@ -1,28 +1,17 @@
+const API = "http://127.0.0.1:8000/api";
 
-const API_URL = "http://127.0.0.1:8000";
-
-export async function askMedicalQuestion(
-  question,
-  conversationHistory = []
-) {
-  const response = await fetch(`${API_URL}/api/ask`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      question: question.trim(),
-      conversation_history: conversationHistory,
-    }),
-  });
-
-  const data = await response.json();
-
+export async function api(path, token, options = {}) {
+  const headers = { Authorization: `Bearer ${token}`, ...options.headers };
+  const response = await fetch(API + path, { ...options, headers });
+  const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(
-      data.detail || "Unable to generate an answer."
-    );
+    throw new Error(typeof data.detail === "string" ? data.detail : "Request failed. Check your input.");
   }
-
   return data;
 }
+
+export const json = (method, body) => ({
+  method,
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+});

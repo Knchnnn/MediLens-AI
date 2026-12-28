@@ -35,6 +35,7 @@ export async function registerUser(userData) {
       username: userData.username.trim(),
       email: userData.email.trim().toLowerCase(),
       password: userData.password,
+      consent: userData.consent,
     }),
   });
 

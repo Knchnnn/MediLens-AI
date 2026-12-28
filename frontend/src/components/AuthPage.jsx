@@ -8,6 +8,7 @@ function AuthPage({ onLogin }) {
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [consent, setConsent] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -20,7 +21,7 @@ function AuthPage({ onLogin }) {
 
     try {
       if (isRegister) {
-        await registerUser({
+        await registerUser({ consent,
           username,
           email,
           password,
@@ -131,6 +132,13 @@ function AuthPage({ onLogin }) {
           )}
 
           {/* Submit */}
+          {isRegister && (
+            <label className="flex gap-2 text-sm">
+              <input type="checkbox" required checked={consent} onChange={(e) => setConsent(e.target.checked)} />
+              I agree that extracted report values are stored, and that my questions and confirmed values are sent to Google Gemini.
+            </label>
+          )}
+
           <button
             type="submit"
             disabled={loading}

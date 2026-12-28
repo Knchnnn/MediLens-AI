@@ -1,0 +1,15 @@
+services:
+  mongo:
+    image: mongo:8
+    volumes: [mongo-data:/data/db]
+  backend:
+    build: ./backend
+    env_file: ./backend/.env
+    environment: { MONGO_URL: "mongodb://mongo:27017" }
+    ports: ["127.0.0.1:8000:8000"]
+    volumes: [knowledge:/app/medical_knowledge_db]
+    depends_on: [mongo]
+  frontend:
+    build: ./frontend
+    ports: ["127.0.0.1:5173:5173"]
+volumes: { mongo-data: {}, knowledge: {} }
